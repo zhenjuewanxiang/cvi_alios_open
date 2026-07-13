@@ -11,6 +11,7 @@
 #define GC2053_CHIP_ID          0x2053
 
 static void gc2053_linear_1080p30_init(VI_PIPE ViPipe);
+static void gc2053_enable_ext_trigger(VI_PIPE ViPipe);
 
 CVI_U8 gc2053_i2c_addr = 0x37;//0x6e
 const CVI_U32 gc2053_addr_byte = 1;
@@ -141,6 +142,7 @@ void gc2053_init(VI_PIPE ViPipe)
 		CVI_TRACE_SNS(CVI_DBG_ERR, "not surpport this WDR_MODE_E!\n");
 	} else {
 		gc2053_linear_1080p30_init(ViPipe);
+		gc2053_enable_ext_trigger(ViPipe);
 	}
 	g_pastGc2053[ViPipe]->bInit = CVI_TRUE;
 }
@@ -309,5 +311,30 @@ static void gc2053_linear_1080p30_init(VI_PIPE ViPipe)
 
 	gc2053_default_reg_init(ViPipe);
 	printf("ViPipe:%d,===GC2053 1080P 30fps 10bit LINE Init OK!===\n", ViPipe);
+}
+
+/*
+ * Enable GC2053 FSYNC slave mode: the sensor then waits for an external
+ * frame-sync pulse instead of free-running. Migrated from
+ * apps/video_sei_enc/sensor_ext_trigger.c, which used to write these same
+ * registers directly from Linux user space via /dev/i2c-1, racing against
+ * this driver's own I2C transactions on the same physical bus.
+ */
+static void gc2053_enable_ext_trigger(VI_PIPE ViPipe)
+{
+	/* GC2053 datasheet 9.7: frame-sync slave registers, page 0. */
+	gc2053_write_register(ViPipe, 0xfe, 0x00);
+	gc2053_write_register(ViPipe, 0x7f, 0x19);
+	/* active-high FSYNC input, require an FSYNC pulse for every frame. */
+	gc2053_write_register(ViPipe, 0x80, 0x10);
+	gc2053_write_register(ViPipe, 0x82, 0x08);
+	gc2053_write_register(ViPipe, 0x83, 0x0f);
+	gc2053_write_register(ViPipe, 0x88, 0x00);
+	gc2053_write_register(ViPipe, 0x89, 0x04);
+	gc2053_write_register(ViPipe, 0x8a, 0x00);
+	gc2053_write_register(ViPipe, 0x8b, 0x12);
+	gc2053_write_register(ViPipe, 0x85, 0x51);
+
+	printf("ViPipe:%d,===GC2053 FSYNC slave mode enabled===\n", ViPipe);
 }
 
